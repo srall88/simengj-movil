@@ -262,18 +262,18 @@ export default function ConsultaMovilView({ onBackToDashboard }) {
     setPullY(0);
   };
 
-  // Transición animada interactiva con el Video Oficial del Logo PJ y Sonido Activado
+  // Transición animada interactiva con el GIF Oficial del Logo PJ y Sonido Extraído
   const [animKey, setAnimKey] = useState(Date.now());
   const [isMuted, setIsMuted] = useState(false);
   const introTimerRef = useRef(null);
-  const videoRef = useRef(null);
+  const audioRef = useRef(null);
 
   const handleIngresarSistema = () => {
     setAnimKey(Date.now());
     setIsMuted(false);
     setScreen('animacion_intro');
     if (introTimerRef.current) clearTimeout(introTimerRef.current);
-    // Sincronización exacta de 6 segundos con audio
+    // 6 segundos exactos sincronizados con el audio extraído
     introTimerRef.current = setTimeout(() => {
       setScreen(prev => (prev === 'animacion_intro' ? 'equipos' : prev));
     }, 6000);
@@ -281,38 +281,39 @@ export default function ConsultaMovilView({ onBackToDashboard }) {
 
   const handleSaltarIntro = () => {
     if (introTimerRef.current) clearTimeout(introTimerRef.current);
-    if (videoRef.current) {
-      try { videoRef.current.pause(); } catch (_) {}
+    if (audioRef.current) {
+      try { audioRef.current.pause(); } catch (_) {}
     }
     setScreen('equipos');
   };
 
   const toggleMute = () => {
-    if (videoRef.current) {
-      const next = !videoRef.current.muted;
-      videoRef.current.muted = next;
+    if (audioRef.current) {
+      const next = !audioRef.current.muted;
+      audioRef.current.muted = next;
       setIsMuted(next);
+      if (!next && audioRef.current.paused) {
+        audioRef.current.play().catch(() => {});
+      }
     } else {
       setIsMuted(prev => !prev);
     }
   };
 
-  // Reproducir video y audio de inmediato con el gesto de entrada del usuario
+  // Reproducir audio sincronizado al mostrar la animación del Logo PJ
   useEffect(() => {
     if (screen === 'animacion_intro') {
       const timer = setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.currentTime = 0;
-          videoRef.current.muted = false;
+        if (audioRef.current) {
+          audioRef.current.currentTime = 0;
+          audioRef.current.muted = false;
           setIsMuted(false);
-          const playPromise = videoRef.current.play();
+          const playPromise = audioRef.current.play();
           if (playPromise !== undefined) {
             playPromise.catch(() => {
-              // Si la política estricta del navegador solicita silenciado inicial
-              if (videoRef.current) {
-                videoRef.current.muted = true;
+              if (audioRef.current) {
+                audioRef.current.muted = true;
                 setIsMuted(true);
-                videoRef.current.play().catch(() => {});
               }
             });
           }
@@ -320,8 +321,8 @@ export default function ConsultaMovilView({ onBackToDashboard }) {
       }, 50);
       return () => clearTimeout(timer);
     } else {
-      if (videoRef.current) {
-        try { videoRef.current.pause(); } catch (_) {}
+      if (audioRef.current) {
+        try { audioRef.current.pause(); } catch (_) {}
       }
     }
   }, [screen]);
@@ -990,16 +991,19 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
               }
             `}</style>
 
-            {/* Video oficial vertical HD con audio institucional activado */}
-            <video
-              ref={videoRef}
-              key={animKey}
-              src={`/Logo Animado PJ.mp4?t=${animKey}`}
-              poster="/Logo Animado PJ.gif"
-              autoPlay
+            {/* Pista de audio institucional extraída de 6s */}
+            <audio
+              ref={audioRef}
+              src={`/Logo_Animado_PJ.aac?t=${animKey}`}
+              preload="auto"
               playsInline
-              webkit-playsinline="true"
-              muted={isMuted}
+            />
+
+            {/* Único logo animado oficial: Logo Animado PJ.gif a pantalla completa */}
+            <img
+              key={animKey}
+              src={`/Logo Animado PJ.gif?t=${animKey}`}
+              alt="Logo Animado PJ - Poder Judicial"
               style={{
                 width: '100%',
                 height: '100%',
@@ -1009,19 +1013,9 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
                 display: 'block',
                 background: '#000000'
               }}
-            >
-              <img
-                src={`/Logo Animado PJ.gif?t=${animKey}`}
-                alt="Logo Animado PJ - Poder Judicial"
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain'
-                }}
-              />
-            </video>
+            />
 
-            {/* Botón flotante para alternar Sonido (🔊 Sonido Activo / 🔇 Silenciado) */}
+            {/* Botón flotante para alternar Sonido (🔊 Sonido Activo / 🔇 Activar sonido) */}
             <button
               onClick={toggleMute}
               className="touch-press"
@@ -1030,10 +1024,10 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
                 top: 'max(16px, env(safe-area-inset-top, 16px))',
                 left: '16px',
                 zIndex: 1000000,
-                background: isMuted ? 'rgba(239, 68, 68, 0.45)' : 'rgba(0, 0, 0, 0.55)',
+                background: isMuted ? 'rgba(239, 68, 68, 0.5)' : 'rgba(0, 0, 0, 0.55)',
                 backdropFilter: 'blur(12px)',
                 WebkitBackdropFilter: 'blur(12px)',
-                border: isMuted ? '1px solid rgba(239, 68, 68, 0.6)' : '1px solid rgba(255, 255, 255, 0.22)',
+                border: isMuted ? '1px solid rgba(239, 68, 68, 0.7)' : '1px solid rgba(255, 255, 255, 0.22)',
                 color: '#ffffff',
                 fontSize: '12px',
                 fontWeight: '700',
@@ -1049,7 +1043,7 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
               }}
             >
               <span style={{ fontSize: '13px' }}>{isMuted ? '🔇' : '🔊'}</span>
-              <span>{isMuted ? 'Silenciado' : 'Sonido Activo'}</span>
+              <span>{isMuted ? 'Activar sonido' : 'Sonido Activo'}</span>
             </button>
 
             {/* Botón flotante para omitir intro y acceder directamente */}
