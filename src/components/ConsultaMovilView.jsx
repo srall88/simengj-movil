@@ -165,7 +165,7 @@ export default function ConsultaMovilView({ onBackToDashboard }) {
     // Tras completarse los 10 segundos, ingresa automáticamente a los módulos
     introTimerRef.current = setTimeout(() => {
       setScreen(prev => (prev === 'animacion_intro' ? 'equipos' : prev));
-    }, 10100);
+    }, 7000);
   };
 
   const handleSaltarIntro = () => {
@@ -765,120 +765,128 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
         {/* ============================================================== */}
         {screen === 'animacion_intro' && (
           <div style={{
-            flex: 1,
+            position: 'fixed',
+            inset: 0,
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100dvh',
+            zIndex: 999999,
+            background: '#000000',
             display: 'flex',
-            flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '16px 12px',
-            textAlign: 'center',
-            position: 'relative',
-            width: '100%',
-            minHeight: '80vh'
+            overflow: 'hidden'
           }}>
-            {/* Contenedor del GIF Animado con Borde Institucional y Sombra */}
-            <div style={{
-              width: '100%',
-              maxWidth: '480px',
-              borderRadius: '24px',
-              overflow: 'hidden',
-              background: '#0a0a0c',
-              border: '2px solid rgba(139, 28, 29, 0.45)',
-              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.7), 0 0 30px rgba(139, 28, 29, 0.25)',
-              position: 'relative',
-              aspectRatio: '16 / 9',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <img
-                key={animKey}
-                src={`/Logo PJ GIF.gif?t=${animKey}`}
-                alt="Logo PJ Animado - Poder Judicial"
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  display: 'block'
-                }}
-              />
-            </div>
+            {/* Animación CSS Keyframes garantizada para los 7 segundos exactos */}
+            <style>{`
+              @keyframes introProgress7s {
+                0% { width: 0%; }
+                100% { width: 100%; }
+              }
+            `}</style>
 
-            {/* Barra de progreso de carga hacia los módulos (10s: 8s GIF + 2s finalización) */}
-            <div style={{
-              width: '100%',
-              maxWidth: '320px',
-              height: '4px',
-              background: '#e2e8f0',
-              borderRadius: '9999px',
-              marginTop: '20px',
-              overflow: 'hidden',
-              position: 'relative'
-            }}>
-              <div style={{
+            {/* Video / GIF oficial a pantalla completa */}
+            <img
+              key={animKey}
+              src={`/Logo Animado PJ.gif?t=${animKey}`}
+              alt="Logo Animado PJ - Poder Judicial"
+              style={{
+                width: '100%',
                 height: '100%',
-                background: 'linear-gradient(90deg, #8B1C1D, #c53030)',
-                borderRadius: '9999px',
-                animation: 'introProgress 10s linear forwards'
-              }} />
-            </div>
+                maxHeight: '100dvh',
+                maxWidth: '100vw',
+                objectFit: 'contain',
+                display: 'block',
+                background: '#000000'
+              }}
+            />
 
-            <div className="animate-slide-up" style={{ marginTop: '14px' }}>
-              <div style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '5px 14px',
-                borderRadius: '9999px',
-                background: '#fef2f2',
-                color: '#8B1C1D',
-                border: '1px solid #fecaca',
-                fontSize: '11px',
-                fontWeight: '800',
-                letterSpacing: '0.04em',
-                marginBottom: '8px'
-              }}>
-                ⚖️ PODER JUDICIAL • CORTE DE LIMA ESTE
-              </div>
-
-              <h2 style={{
-                fontSize: '22px',
-                fontWeight: '900',
-                color: '#0f172a',
-                margin: '0 0 4px 0',
-                letterSpacing: '-0.02em'
-              }}>
-                <span style={{ color: '#8B1C1D' }}>SIMEN</span><span style={{ color: '#58595B' }}>GJ</span> • CSJLE
-              </h2>
-
-              <p style={{
-                fontSize: '12.5px',
-                color: '#64748b',
-                margin: 0
-              }}>
-                Cargando módulos y sincronizando 5 Equipos Técnicos...
-              </p>
-            </div>
-
-            {/* Botón para omitir intro y continuar directamente */}
+            {/* Botón flotante para omitir intro y acceder directamente */}
             <button
               onClick={handleSaltarIntro}
               className="touch-press"
               style={{
-                marginTop: '20px',
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                color: '#475569',
+                position: 'absolute',
+                top: 'max(16px, env(safe-area-inset-top, 16px))',
+                right: '16px',
+                zIndex: 1000000,
+                background: 'rgba(0, 0, 0, 0.55)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                border: '1px solid rgba(255, 255, 255, 0.22)',
+                color: '#ffffff',
                 fontSize: '12px',
                 fontWeight: '700',
                 cursor: 'pointer',
-                padding: '8px 18px',
+                padding: '8px 16px',
                 borderRadius: '9999px',
-                boxShadow: '0 2px 6px rgba(0,0,0,0.06)'
+                letterSpacing: '0.02em',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                boxShadow: '0 4px 20px rgba(0,0,0,0.6)',
+                outline: 'none'
               }}
             >
-              Saltar intro ➔
+              <span>Saltar intro</span>
+              <span style={{ fontSize: '13px' }}>➔</span>
             </button>
+
+            {/* Barra de progreso inferior sincronizada al tiempo del video (7 segundos) */}
+            <div style={{
+              position: 'absolute',
+              bottom: 'max(28px, env(safe-area-inset-bottom, 28px))',
+              left: 0,
+              right: 0,
+              zIndex: 1000000,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              padding: '0 24px',
+              gap: '10px'
+            }}>
+              {/* Barra sincronizada de 7s */}
+              <div style={{
+                width: '100%',
+                maxWidth: '340px',
+                height: '5px',
+                background: 'rgba(255, 255, 255, 0.22)',
+                backdropFilter: 'blur(8px)',
+                WebkitBackdropFilter: 'blur(8px)',
+                borderRadius: '9999px',
+                overflow: 'hidden',
+                boxShadow: '0 2px 12px rgba(0,0,0,0.7)'
+              }}>
+                <div style={{
+                  height: '100%',
+                  background: 'linear-gradient(90deg, #8B1C1D 0%, #ef4444 60%, #fca5a5 100%)',
+                  borderRadius: '9999px',
+                  animation: 'introProgress7s 7s linear forwards'
+                }} />
+              </div>
+
+              {/* Subtítulo institucional estilizado */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                color: 'rgba(255, 255, 255, 0.88)',
+                fontSize: '11px',
+                fontWeight: '700',
+                letterSpacing: '0.05em',
+                textTransform: 'uppercase',
+                textShadow: '0 2px 8px rgba(0,0,0,0.9)'
+              }}>
+                <span>⚖️ PODER JUDICIAL</span>
+                <span style={{ opacity: 0.4 }}>•</span>
+                <span>CORTE DE LIMA ESTE</span>
+                <span style={{ opacity: 0.4 }}>•</span>
+                <span style={{ color: '#fca5a5' }}>SIMENGJ</span>
+              </div>
+            </div>
           </div>
         )}
 
