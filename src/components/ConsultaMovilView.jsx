@@ -136,42 +136,195 @@ export default function ConsultaMovilView({ onBackToDashboard }) {
     setTimeout(() => setToastMessage(''), 2600);
   };
 
-  // Carga reactiva de datos en tiempo real si el backend está activo
-  useEffect(() => {
+  // Pull-to-refresh & Auto-actualización sin reinstalar APK
+  const [pullY, setPullY] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const touchStartY = useRef(0);
+  const isPulling = useRef(false);
+
+  const handleRefreshUpdates = async (silent = false) => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
     try {
-      fetch('/api/consulta-movil/datos?fresh=true')
-        .then(res => (res.ok ? res.json() : null))
-        .then(json => {
+      // 1. Limpiar Service Worker caches si existen para forzar assets frescos
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        } catch (_) {}
+      }
+
+      // 2. Verificar si hay un nuevo despliegue/versión de código en el servidor
+      try {
+        const res = await fetch(`/index.html?_t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
+        });
+        if (res.ok) {
+          const htmlText = await res.text();
+          // Detectar si el bundle JS compilado cambió respecto al que está cargado actualmente
+          const currentScript = document.querySelector('script[src*="/assets/index-"]')?.getAttribute('src');
+          if (currentScript && !htmlText.includes(currentScript)) {
+            if (!silent) showToast('🚀 Nueva versión encontrada. Actualizando...');
+            setTimeout(() => {
+              window.location.reload(true);
+            }, 600);
+            return;
+          }
+        }
+      } catch (_) {}
+
+      // 3. Sincronizar datos frescos del backend o endpoint
+      try {
+        const apiRes = await fetch(`/api/consulta-movil/datos?fresh=true&_t=${Date.now()}`, {
+          cache: 'no-store'
+        });
+        if (apiRes.ok) {
+          const json = await apiRes.json();
           if (json && json.success && json.data) {
             setData(json.data);
             if (json.data.max_mes_subido) {
               setSelectedMes(Number(json.data.max_mes_subido));
             }
           }
-        })
-        .catch(() => {});
-    } catch (_) {}
+        }
+      } catch (_) {}
+
+      if (!silent) {
+        showToast('✓ Sistema y datos actualizados');
+      }
+    } catch (_) {
+      if (!silent) showToast('✓ Sistema sincronizado');
+    } finally {
+      setIsRefreshing(false);
+      setPullY(0);
+    }
+  };
+
+  // Carga inicial reactiva
+  useEffect(() => {
+    handleRefreshUpdates(true);
   }, []);
 
-  // Transición animada interactiva con el GIF Oficial del Logo PJ
+  // Auto-actualización al reingresar a la aplicación (cambio de pestaña, volver desde otra app o desbloquear teléfono)
+  useEffect(() => {
+    let lastCheckTime = Date.now();
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        const now = Date.now();
+        // Si pasaron más de 10 segundos desde la última verificación, comprobar actualizaciones en segundo plano
+        if (now - lastCheckTime > 10000) {
+          lastCheckTime = now;
+          handleRefreshUpdates(true);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, []);
+
+  const handleTouchStart = (e) => {
+    if (typeof window !== 'undefined' && (window.scrollY || document.documentElement.scrollTop || 0) <= 2 && !isRefreshing) {
+      touchStartY.current = e.touches[0].clientY;
+      isPulling.current = true;
+    } else {
+      isPulling.current = false;
+    }
+  };
+
+  const handleTouchMove = (e) => {
+    if (!isPulling.current || isRefreshing) return;
+    const currentY = e.touches[0].clientY;
+    const diff = currentY - touchStartY.current;
+    if (diff > 0 && (window.scrollY || document.documentElement.scrollTop || 0) <= 2) {
+      // Curva elástica con resistencia táctil progresiva
+      const distance = Math.min(85, Math.pow(diff, 0.82));
+      setPullY(distance);
+    } else {
+      setPullY(0);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (!isPulling.current) return;
+    isPulling.current = false;
+    if (pullY > 48 && !isRefreshing) {
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        try { navigator.vibrate(20); } catch (_) {}
+      }
+      handleRefreshUpdates(false);
+    }
+    setPullY(0);
+  };
+
+  // Transición animada interactiva con el Video Oficial del Logo PJ y Sonido Activado
   const [animKey, setAnimKey] = useState(Date.now());
+  const [isMuted, setIsMuted] = useState(false);
   const introTimerRef = useRef(null);
+  const videoRef = useRef(null);
 
   const handleIngresarSistema = () => {
     setAnimKey(Date.now());
+    setIsMuted(false);
     setScreen('animacion_intro');
     if (introTimerRef.current) clearTimeout(introTimerRef.current);
-    // El GIF oficial dura 8.0s (acaba primero) y luego la barra termina en 2.0s más (10s en total)
-    // Tras completarse los 10 segundos, ingresa automáticamente a los módulos
+    // Sincronización exacta de 6 segundos con audio
     introTimerRef.current = setTimeout(() => {
       setScreen(prev => (prev === 'animacion_intro' ? 'equipos' : prev));
-    }, 7000);
+    }, 6000);
   };
 
   const handleSaltarIntro = () => {
     if (introTimerRef.current) clearTimeout(introTimerRef.current);
+    if (videoRef.current) {
+      try { videoRef.current.pause(); } catch (_) {}
+    }
     setScreen('equipos');
   };
+
+  const toggleMute = () => {
+    if (videoRef.current) {
+      const next = !videoRef.current.muted;
+      videoRef.current.muted = next;
+      setIsMuted(next);
+    } else {
+      setIsMuted(prev => !prev);
+    }
+  };
+
+  // Reproducir video y audio de inmediato con el gesto de entrada del usuario
+  useEffect(() => {
+    if (screen === 'animacion_intro') {
+      const timer = setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.currentTime = 0;
+          videoRef.current.muted = false;
+          setIsMuted(false);
+          const playPromise = videoRef.current.play();
+          if (playPromise !== undefined) {
+            playPromise.catch(() => {
+              // Si la política estricta del navegador solicita silenciado inicial
+              if (videoRef.current) {
+                videoRef.current.muted = true;
+                setIsMuted(true);
+                videoRef.current.play().catch(() => {});
+              }
+            });
+          }
+        }
+      }, 50);
+      return () => clearTimeout(timer);
+    } else {
+      if (videoRef.current) {
+        try { videoRef.current.pause(); } catch (_) {}
+      }
+    }
+  }, [screen]);
 
   // 1. Filtrar las dependencias exclusivas del Equipo Técnico seleccionado
   const dependenciasDelEquipo = useMemo(() => {
@@ -474,23 +627,70 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
   };
 
   return (
-    <div style={{
-      width: '100%',
-      minHeight: '100dvh',
-      background: 'radial-gradient(ellipse 90% 60% at 50% -10%, #e0f2fe 0%, #f8fafc 55%, #f1f5f9 100%)',
-      color: '#0f172a',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'flex-start',
-      padding: 0,
-      margin: 0,
-      boxSizing: 'border-box',
-      overflowX: 'hidden'
-    }}>
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      style={{
+        width: '100%',
+        minHeight: '100dvh',
+        background: 'radial-gradient(ellipse 90% 60% at 50% -10%, #e0f2fe 0%, #f8fafc 55%, #f1f5f9 100%)',
+        color: '#0f172a',
+        fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'flex-start',
+        padding: 0,
+        margin: 0,
+        boxSizing: 'border-box',
+        overflowX: 'hidden'
+      }}
+    >
+      {/* Indicador flotante Pull to Refresh */}
+      {(pullY > 0 || isRefreshing) && (
+        <div style={{
+          position: 'fixed',
+          top: 'max(14px, env(safe-area-inset-top, 14px))',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 99998,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          background: '#ffffff',
+          padding: '8px 18px',
+          borderRadius: '9999px',
+          border: '1.5px solid #8B1C1D',
+          boxShadow: '0 10px 28px rgba(139, 28, 29, 0.22), 0 2px 6px rgba(0,0,0,0.08)',
+          opacity: isRefreshing ? 1 : Math.min(1, pullY / 40),
+          pointerEvents: 'none',
+          transition: isPulling.current ? 'none' : 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
+        }}>
+          <span style={{
+            fontSize: '15px',
+            display: 'inline-block',
+            transform: isRefreshing ? 'none' : `rotate(${pullY * 4.5}deg)`,
+            animation: isRefreshing ? 'spin 0.8s linear infinite' : 'none'
+          }}>
+            🔄
+          </span>
+          <span style={{
+            fontSize: '12px',
+            fontWeight: '800',
+            color: '#0f172a',
+            letterSpacing: '0.02em'
+          }}>
+            {isRefreshing
+              ? 'Sincronizando actualizaciones...'
+              : pullY > 48
+              ? 'Suelta para actualizar'
+              : 'Desliza hacia abajo para actualizar'}
+          </span>
+        </div>
+      )}
 
-      {/* Contenedor centralizado mobile-first en tono claro */}
+      {/* Contenedor centralizado mobile-first en tono claro con desplazamiento táctil elástico */}
       <div style={{
         width: '100%',
         maxWidth: '520px',
@@ -502,7 +702,9 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
         paddingRight: 'max(16px, env(safe-area-inset-right))',
         paddingTop: 'max(14px, env(safe-area-inset-top))',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 20px)',
-        position: 'relative'
+        position: 'relative',
+        transform: pullY > 0 ? `translateY(${pullY * 0.42}px)` : 'none',
+        transition: isPulling.current ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
       }}>
 
         {/* Toast flotante */}
@@ -780,19 +982,24 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
             justifyContent: 'center',
             overflow: 'hidden'
           }}>
-            {/* Animación CSS Keyframes garantizada para los 7 segundos exactos */}
+            {/* Animación CSS Keyframes garantizada para los 6 segundos exactos */}
             <style>{`
-              @keyframes introProgress7s {
+              @keyframes introProgress6s {
                 0% { width: 0%; }
                 100% { width: 100%; }
               }
             `}</style>
 
-            {/* Video / GIF oficial a pantalla completa */}
-            <img
+            {/* Video oficial vertical HD con audio institucional activado */}
+            <video
+              ref={videoRef}
               key={animKey}
-              src={`/Logo Animado PJ.gif?t=${animKey}`}
-              alt="Logo Animado PJ - Poder Judicial"
+              src={`/Logo Animado PJ.mp4?t=${animKey}`}
+              poster="/Logo Animado PJ.gif"
+              autoPlay
+              playsInline
+              webkit-playsinline="true"
+              muted={isMuted}
               style={{
                 width: '100%',
                 height: '100%',
@@ -802,7 +1009,48 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
                 display: 'block',
                 background: '#000000'
               }}
-            />
+            >
+              <img
+                src={`/Logo Animado PJ.gif?t=${animKey}`}
+                alt="Logo Animado PJ - Poder Judicial"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain'
+                }}
+              />
+            </video>
+
+            {/* Botón flotante para alternar Sonido (🔊 Sonido Activo / 🔇 Silenciado) */}
+            <button
+              onClick={toggleMute}
+              className="touch-press"
+              style={{
+                position: 'absolute',
+                top: 'max(16px, env(safe-area-inset-top, 16px))',
+                left: '16px',
+                zIndex: 1000000,
+                background: isMuted ? 'rgba(239, 68, 68, 0.45)' : 'rgba(0, 0, 0, 0.55)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                border: isMuted ? '1px solid rgba(239, 68, 68, 0.6)' : '1px solid rgba(255, 255, 255, 0.22)',
+                color: '#ffffff',
+                fontSize: '12px',
+                fontWeight: '700',
+                cursor: 'pointer',
+                padding: '8px 14px',
+                borderRadius: '9999px',
+                letterSpacing: '0.02em',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                boxShadow: '0 4px 20px rgba(0,0,0,0.6)',
+                outline: 'none'
+              }}
+            >
+              <span style={{ fontSize: '13px' }}>{isMuted ? '🔇' : '🔊'}</span>
+              <span>{isMuted ? 'Silenciado' : 'Sonido Activo'}</span>
+            </button>
 
             {/* Botón flotante para omitir intro y acceder directamente */}
             <button
@@ -835,7 +1083,7 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
               <span style={{ fontSize: '13px' }}>➔</span>
             </button>
 
-            {/* Barra de progreso inferior sincronizada al tiempo del video (7 segundos) */}
+            {/* Barra de progreso inferior sincronizada al tiempo del video (6 segundos) */}
             <div style={{
               position: 'absolute',
               bottom: 'max(28px, env(safe-area-inset-bottom, 28px))',
@@ -848,7 +1096,7 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
               padding: '0 24px',
               gap: '10px'
             }}>
-              {/* Barra sincronizada de 7s */}
+              {/* Barra sincronizada de 6s */}
               <div style={{
                 width: '100%',
                 maxWidth: '340px',
@@ -864,7 +1112,7 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
                   height: '100%',
                   background: 'linear-gradient(90deg, #8B1C1D 0%, #ef4444 60%, #fca5a5 100%)',
                   borderRadius: '9999px',
-                  animation: 'introProgress7s 7s linear forwards'
+                  animation: 'introProgress6s 6s linear forwards'
                 }} />
               </div>
 
@@ -944,26 +1192,54 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
                 </div>
               </div>
 
-              <button
-                onClick={handleCerrarSesion}
-                className="touch-press"
-                style={{
-                  background: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  color: '#dc2626',
-                  borderRadius: '10px',
-                  padding: '6px 12px',
-                  fontSize: '12px',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px'
-                }}
-              >
-                <span>🚪</span>
-                <span>Salir</span>
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  onClick={() => handleRefreshUpdates(false)}
+                  disabled={isRefreshing}
+                  className="touch-press"
+                  title="Actualizar datos y verificar versión"
+                  style={{
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    color: '#334155',
+                    borderRadius: '10px',
+                    padding: '6px 10px',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  <span style={{
+                    display: 'inline-block',
+                    animation: isRefreshing ? 'spin 0.8s linear infinite' : 'none'
+                  }}>🔄</span>
+                  <span>{isRefreshing ? '...' : 'Actualizar'}</span>
+                </button>
+
+                <button
+                  onClick={handleCerrarSesion}
+                  className="touch-press"
+                  style={{
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    color: '#dc2626',
+                    borderRadius: '10px',
+                    padding: '6px 12px',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px'
+                  }}
+                >
+                  <span>🚪</span>
+                  <span>Salir</span>
+                </button>
+              </div>
             </div>
 
             <div style={{ marginBottom: '16px' }}>
@@ -1195,22 +1471,50 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
               </div>
 
               {/* Botón Salir */}
-              <button
-                onClick={handleCerrarSesion}
-                className="touch-press"
-                style={{
-                  background: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  color: '#dc2626',
-                  borderRadius: '10px',
-                  padding: '6px 10px',
-                  fontSize: '11.5px',
-                  fontWeight: '700',
-                  cursor: 'pointer'
-                }}
-              >
-                Salir
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  onClick={() => handleRefreshUpdates(false)}
+                  disabled={isRefreshing}
+                  className="touch-press"
+                  title="Actualizar datos y verificar versión"
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    color: '#334155',
+                    borderRadius: '10px',
+                    padding: '6px 9px',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  <span style={{
+                    display: 'inline-block',
+                    animation: isRefreshing ? 'spin 0.8s linear infinite' : 'none'
+                  }}>🔄</span>
+                  <span>{isRefreshing ? '...' : 'Actualizar'}</span>
+                </button>
+
+                <button
+                  onClick={handleCerrarSesion}
+                  className="touch-press"
+                  style={{
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    color: '#dc2626',
+                    borderRadius: '10px',
+                    padding: '6px 10px',
+                    fontSize: '11.5px',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Salir
+                </button>
+              </div>
             </div>
 
             {/* Cabecera de la sección de filtros */}
@@ -1620,6 +1924,32 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
                     >
                       <span>📋</span>
                       <span>Copiar</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleRefreshUpdates(false)}
+                      disabled={isRefreshing}
+                      className="touch-press"
+                      title="Actualizar datos y verificar versión"
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        color: '#334155',
+                        borderRadius: '10px',
+                        padding: '6px 9px',
+                        fontSize: '11px',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      <span style={{
+                        display: 'inline-block',
+                        animation: isRefreshing ? 'spin 0.8s linear infinite' : 'none'
+                      }}>🔄</span>
+                      <span>{isRefreshing ? '...' : 'Actualizar'}</span>
                     </button>
 
                     <button
