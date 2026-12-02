@@ -907,7 +907,7 @@ _Fuente: SIMENGJ / UPD - Estadística CSJLE_`;
                   Datos oficiales actualizados:
                 </span>
                 <span style={{ fontSize: '12px', color: '#8B1C1D', fontWeight: '800' }}>
-                  Octubre 2026 ✓
+                  {(mesesCalendario.find(m => m.num === maxMesActivo)?.nombre || 'Noviembre')} {data?.anio || 2026} ✓
                 </span>
               </div>
             </div>
